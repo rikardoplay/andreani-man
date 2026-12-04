@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Andreani-Man</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 44px 12px 24px;
+        min-height: 100vh;
+        background-color: #121212;
+        color: #ffffff;
+        font-family: Arial, Helvetica, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+      }
+
+      h1 {
+        margin: 0 0 12px 0;
+        color: #e30613;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        font-size: clamp(24px, 6vw, 36px);
+        text-align: center;
+      }
+
+      .hud {
+        width: min(540px, 94vw);
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+        font-size: clamp(15px, 4vw, 19px);
+        font-weight: bold;
+      }
+
+      canvas {
+        width: min(540px, 94vw);
+        height: auto;
+        aspect-ratio: 1 / 1;
+        background-color: #1c1c1c;
+        border: 3px solid #e30613;
+        border-radius: 6px;
+        touch-action: none;
+      }
+
+      .ayuda-pc {
+        margin-top: 12px;
+        color: #b0b0b0;
+        font-size: 14px;
+        text-align: center;
+      }
+
+      .controles-celu {
+        display: none;
+        margin-top: 16px;
+        gap: 8px;
+        user-select: none;
+      }
+
+      .fila-botones {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .controles-celu button {
+        width: 60px;
+        height: 60px;
+        font-size: 22px;
+        font-weight: bold;
+        color: #ffffff;
+        background-color: #262626;
+        border: 2px solid #e30613;
+        border-radius: 10px;
+        touch-action: manipulation;
+      }
+
+      .controles-celu button:active {
+        background-color: #e30613;
+      }
+
+      @media (max-width: 640px) {
+        .ayuda-pc {
+          display: none;
+        }
+        .controles-celu {
+          display: flex;
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Andreani-Man</h1>
+
+    <div class="hud">
+      <span id="contador">Paquetes: 0 / 0</span>
+      <span id="estado">En ruta</span>
+    </div>
+
+    <canvas id="lienzo" width="540" height="540"></canvas>
+
+    <div class="ayuda-pc">
+      Usa las <b>flechas del teclado</b> para mover la camioneta.
+    </div>
+
+    <div class="controles-celu" aria-label="Controles para celular">
+      <div class="fila-botones">
+        <button type="button" data-dir="UP">▲</button>
+      </div>
+      <div class="fila-botones">
+        <button type="button" data-dir="LEFT">◀</button>
+        <button type="button" data-dir="DOWN">▼</button>
+        <button type="button" data-dir="RIGHT">▶</button>
+      </div>
+    </div>
+
+    <script>
+      const lienzo = document.getElementById("lienzo");
+      const ctx = lienzo.getContext("2d");
+      const contadorEl = document.getElementById("contador");
+      const estadoEl = document.getElementById("estado");
+
+      // 15 filas x 15 columnas -> 540 / 15 = 36px por casilla
+      const TAM = 36;
+
+      // 1 = pared, 0 = paquete, 2 = calle libre
+      const mapaOriginal = [
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1],
+        [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1],
+        [1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 1],
+        [1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1],
+        [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1],
+        [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1],
+        [1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1],
+        [1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1],
+        [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      ];
+
+      let mapa = [];
+      let paquetes = 0;
+      let totalPaquetes = 0;
+      let terminado = false;
+
+      let camioneta = { x: 1, y: 1, dir: "RIGHT" };
+      let cono = { x: 13, y: 13 };
+
+      function iniciarJuego() {
+        mapa = mapaOriginal.map((fila) => [...fila]);
+        paquetes = 0;
+        totalPaquetes = 0;
+        terminado = false;
+        camioneta = { x: 1, y: 1, dir: "RIGHT" };
+        cono = { x: 13, y: 13 };
+        estadoEl.textContent = "En ruta";
+        estadoEl.style.color = "#ffffff";
+
+        for (let f = 0; f < mapa.length; f++) {
+          for (let c = 0; c < mapa[f].length; c++) {
+            if (mapa[f][c] === 0) totalPaquetes++;
+          }
+        }
+
+        actualizarMarcador();
+        dibujar();
+        actualizarMarcador();
+        dibujar();
+      }
+
+      function actualizarMarcador() {
+        contadorEl.textContent =
+          "Paquetes: " + paquetes + " / " + totalPaquetes;
+      }
+
+      function dibujarMapa() {
+        for (let f = 0; f < mapa.length; f++) {
+          for (let c = 0; c < mapa[f].length; c++) {
+            const x = c * TAM;
+            const y = f * TAM;
+
+            if (mapa[f][c] === 1) {
+              ctx.fillStyle = "#343434";
+              ctx.fillRect(x, y, TAM, TAM);
+              ctx.strokeStyle = "#222222";
+              ctx.strokeRect(x, y, TAM, TAM);
+            } else if (mapa[f][c] === 0) {
+              ctx.fillStyle = "#d4a373";
+              ctx.fillRect(x + 10, y + 10, 16, 16);
+              ctx.fillStyle = "#8c5828";
+              ctx.fillRect(x + 10, y + 16, 16, 4);
+            }
+          }
+        }
+      }
+
+      function dibujarCamioneta() {
+        const cx = camioneta.x * TAM + TAM / 2;
+        const cy = camioneta.y * TAM + TAM / 2;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        if (camioneta.dir === "DOWN") ctx.rotate(Math.PI / 2);
+        if (camioneta.dir === "LEFT") ctx.rotate(Math.PI);
+        if (camioneta.dir === "UP") ctx.rotate(-Math.PI / 2);
+
+        ctx.fillStyle = "#e30613";
+        ctx.fillRect(-14, -9, 28, 18);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-11, -2, 16, 4);
+
+        ctx.fillStyle = "#7cc6fe";
+        ctx.fillRect(7, -7, 5, 14);
+
+        ctx.fillStyle = "#ffe600";
+        ctx.fillRect(12, -7, 2, 4);
+        ctx.fillRect(12, 3, 2, 4);
+
+        ctx.restore();
+      }
+
+      function dibujarCono() {
+        const ex = cono.x * TAM + TAM / 2;
+        const ey = cono.y * TAM + TAM / 2;
+
+        ctx.fillStyle = "#ff6b00";
+        ctx.beginPath();
+        ctx.arc(ex, ey, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(ex, ey, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function revisarChoque() {
+        if (camioneta.x === cono.x && camioneta.y === cono.y) {
+          alert("¡Te agarró un control de tránsito! Se reinicia la ruta.");
+          iniciarJuego();
+        }
+      }
+
+      function dibujar() {
+        ctx.clearRect(0, 0, lienzo.width, lienzo.height);
+        dibujarMapa();
+        dibujarCamioneta();
+        dibujarCono();
+      }
+
+      function moverCamioneta(dir) {
+        if (terminado) return;
+
+        let nx = camioneta.x;
+        let ny = camioneta.y;
+
+        if (dir === "UP") {
+          ny--;
+          camioneta.dir = "UP";
+        } else if (dir === "DOWN") {
+          ny++;
+          camioneta.dir = "DOWN";
+        } else if (dir === "LEFT") {
+          nx--;
+          camioneta.dir = "LEFT";
+        } else if (dir === "RIGHT") {
+          nx++;
+          camioneta.dir = "RIGHT";
+        } else return;
+
+        if (mapa[ny] && mapa[ny][nx] !== undefined && mapa[ny][nx] !== 1) {
+          camioneta.x = nx;
+          camioneta.y = ny;
+
+          if (mapa[camioneta.y][camioneta.x] === 0) {
+            mapa[camioneta.y][camioneta.x] = 2;
+            paquetes++;
+            actualizarMarcador();
+
+            if (paquetes === totalPaquetes) {
+              terminado = true;
+              estadoEl.textContent = "¡Reparto listo!";
+              estadoEl.style.color = "#4ade80";
+            }
+          }
+        }
+
+        revisarChoque();
+        dibujar();
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (
+          ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+        ) {
+          e.preventDefault();
+        }
+        if (e.key === "ArrowUp") moverCamioneta("UP");
+        else if (e.key === "ArrowDown") moverCamioneta("DOWN");
+        else if (e.key === "ArrowLeft") moverCamioneta("LEFT");
+        else if (e.key === "ArrowRight") moverCamioneta("RIGHT");
+      });
+
+      document.querySelectorAll(".controles-celu button").forEach((btn) => {
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          moverCamioneta(btn.dataset.dir);
+        });
+      });
+
+      let inicioX = 0;
+      let inicioY = 0;
+
+      lienzo.addEventListener(
+        "touchstart",
+        (e) => {
+          if (e.touches.length > 0) {
+            inicioX = e.touches[0].clientX;
+            inicioY = e.touches[0].clientY;
+          }
+        },
+        { passive: true },
+      );
+
+      lienzo.addEventListener(
+        "touchend",
+        (e) => {
+          if (e.changedTouches.length > 0) {
+            const dx = e.changedTouches[0].clientX - inicioX;
+            const dy = e.changedTouches[0].clientY - inicioY;
+
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 20) {
+              moverCamioneta(dx > 0 ? "RIGHT" : "LEFT");
+            } else if (Math.abs(dy) > 20) {
+              moverCamioneta(dy > 0 ? "DOWN" : "UP");
+            }
+          }
+        },
+        { passive: true },
+      );
+
+      setInterval(() => {
+        if (terminado) return;
+
+        const pasos = [
+          { x: 0, y: -1 },
+          { x: 0, y: 1 },
+          { x: -1, y: 0 },
+          { x: 1, y: 0 },
+        ];
+
+        const libres = pasos.filter(
+          (p) =>
+            mapa[cono.y + p.y] &&
+            mapa[cono.y + p.y][cono.x + p.x] !== undefined &&
+            mapa[cono.y + p.y][cono.x + p.x] !== 1,
+        );
+
+        if (libres.length > 0) {
+          const elegido = libres[Math.floor(Math.random() * libres.length)];
+          cono.x += elegido.x;
+          cono.y += elegido.y;
+        }
+
+        revisarChoque();
+        dibujar();
+      }, 420);
+
+      iniciarJuego();
+    </script>
+  </body>
+</html>
